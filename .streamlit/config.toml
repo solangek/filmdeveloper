@@ -1,0 +1,28 @@
+# A neutral dark surround.
+#
+# This is not decoration. A bright or colour-tinted interface around a
+# photograph biases how you perceive that photograph's colour -- which is
+# exactly the judgement this app exists to support. Every serious photo editor
+# uses a neutral dark grey for the same reason.
+#
+# The greys below are deliberately untinted (R = G = B at every step), so
+# nothing in the chrome casts onto your reading of the image. The accent is a
+# desaturated slate blue: dark enough for white button text, and far enough
+# from the orange/cyan axis that it does not compete with the colour cast you
+# are trying to judge.
+
+[theme]
+base = "dark"
+
+backgroundColor = "#1A1A1A"
+secondaryBackgroundColor = "#242424"
+textColor = "#E6E6E6"
+borderColor = "#333333"
+codeBackgroundColor = "#242424"
+
+primaryColor = "#4A7FA5"
+linkColor = "#7FB0D4"
+
+font = "sans-serif"
+baseRadius = "medium"
+showSidebarBorder = true

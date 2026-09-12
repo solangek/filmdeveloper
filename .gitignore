@@ -21,3 +21,7 @@ claude-docker-general
 
 # Tool artifacts
 .playwright-mcp/
+
+# Agent skill symlinks into .venv (dangling for anyone else)
+.claude/
+.agents/
