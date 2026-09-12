@@ -28,13 +28,19 @@ That is enough to use the app. For the optional vision refinement, also install
 [Ollama](https://ollama.com) and pull the model:
 
 ```bash
-ollama pull llama3.2-vision:11b   # 7.8 GB, one time
-ollama serve                       # if not already running
+ollama pull gemma4:12b   # 7.6 GB, one time
 ```
 
-Roughly 16 GB of RAM (or unified memory) makes the 11B model comfortable. **Without
-Ollama the app still works** — the sidebar shows a warning and you get the automatic
-result plus the sliders.
+The macOS app starts the server itself and runs it at login; if you installed the CLI
+only, run `ollama serve`. Check it with `curl http://localhost:11434/api/tags`.
+
+Roughly 16 GB of RAM (or unified memory) makes a 12B model comfortable. On Apple
+Silicon the MLX build (`gemma4:12b-mlx`) is usually faster. If you want something
+lighter, `qwen3.5:9b` is 6.6 GB and also multimodal — change it in the sidebar, no
+code edit needed.
+
+**Without Ollama the app still works** — the sidebar shows a warning and you get the
+automatic result plus the sliders.
 
 Point it at a non-default endpoint with `OLLAMA_HOST`, or edit the host in the sidebar:
 
@@ -89,15 +95,20 @@ near-identical channels regardless of what its base looked like.
 It never touches pixels. It sees a 512 px preview of the *already corrected* image and
 returns a few bounded corrections, which numpy then applies at full resolution.
 
-An 11B model is unreliable at quantitative colour estimation — ask it "how many units of
+A small model is unreliable at quantitative colour estimation — ask it "how many units of
 green cast?" and the confident number you get back is noise. So it is asked only for
 what a small model is good at: classifying the scene, and nudging within stated bounds.
 Ollama's structured outputs constrain decoding to the Pydantic schema, and every value
 is re-clamped in code, so a bad answer degrades into a small no-op rather than a ruined
 photo.
 
-Llama 3.2 Vision is a 2024 model. The tag is a constant at the top of `vision.py`, so
-trying a newer one (Gemma 4, Qwen 3.5) is a one-line change.
+Nothing here is tied to a particular model. The tag is a constant at the top of
+`vision.py` and a text field in the sidebar, so switching is a one-line change — which
+turned out to matter. The original default was `llama3.2-vision:11b`, and Ollama
+v0.30.0 (May 2026) moved model loading to llama.cpp, which has no support for that
+model's `mllama` architecture. Ollama had been carrying it on an unupstreamed fork, so
+those models now fail to load with `unknown model architecture: 'mllama'` and no
+re-pull helps. `vision.py` detects that error and names the alternatives.
 
 ## Layout
 

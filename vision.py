@@ -1,13 +1,18 @@
-"""Llama 3.2 Vision as a judge of the developed image -- never as an editor.
+"""A local vision model as a judge of the developed image -- never as an editor.
 
 The model never touches pixels. It looks at a small preview of the *already
 corrected* result and returns a few bounded corrections, which the numpy
 pipeline then applies at full resolution.
 
-An 11B model is unreliable at quantitative colour estimation -- ask it "how many
+A small model is unreliable at quantitative colour estimation -- ask it "how many
 units of green cast?" and the confident number you get back is effectively noise.
 So it is asked only for what a small model is genuinely good at: classifying the
 scene, and nudging within stated bounds.
+
+Nothing here is tied to a particular model: swap DEFAULT_MODEL, or type another
+tag in the sidebar. (The original default, llama3.2-vision, became unloadable
+when Ollama v0.30.0 moved to llama.cpp, which has no support for its `mllama`
+architecture -- hence a model-agnostic design.)
 """
 
 from __future__ import annotations
@@ -24,7 +29,9 @@ from pydantic import BaseModel, Field
 from negative import Adjustments
 
 DEFAULT_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-DEFAULT_MODEL = "llama3.2-vision:11b"
+DEFAULT_MODEL = "gemma4:12b"
+# Offered when a model turns out to be unloadable; both are current and multimodal.
+SUGGESTED_MODELS = ("gemma4:12b", "qwen3.5:9b")
 PREVIEW_PX = 512
 
 
@@ -126,6 +133,14 @@ def _friendly(exc: Exception, host: str, model: str) -> str:
         return f"Cannot reach Ollama at {host} -- is `ollama serve` running?"
     if "not found" in text or "404" in text:
         return f"Model {model} is not installed. Run: ollama pull {model}"
+    if "unknown model architecture" in text or "unknown architecture" in text:
+        family = model.split(":")[0]
+        suggestions = [m for m in SUGGESTED_MODELS if m.split(":")[0] != family]
+        return (
+            f"This Ollama build cannot load {model} -- llama.cpp has no support "
+            f"for its architecture, so no re-pull will fix it. Try "
+            f"{' or '.join(suggestions)} instead."
+        )
     return f"Ollama call failed: {exc}"
 
 

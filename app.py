@@ -120,7 +120,7 @@ def signature(cards: dict) -> str:
 
 with st.sidebar:
     st.subheader("Vision refinement", icon=":material/smart_toy:")
-    use_ai = st.toggle("Refine with Llama 3.2 Vision", value=True)
+    use_ai = st.toggle("Refine with a vision model", value=True)
     host = st.text_input("Ollama host", value=vision.DEFAULT_HOST)
     model = st.text_input("Model", value=vision.DEFAULT_MODEL)
 
