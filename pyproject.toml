@@ -1,0 +1,21 @@
+[project]
+name = "negativefilter"
+version = "0.1.0"
+description = "Convert scans of photographic negatives into color-corrected positives."
+requires-python = ">=3.12"
+dependencies = [
+    "streamlit>=1.40",
+    "numpy>=2.0",
+    "pillow>=10.0",
+    "rawpy>=0.24",
+    "tifffile>=2024.1.1",
+    "ollama>=0.4",
+    "pydantic>=2.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

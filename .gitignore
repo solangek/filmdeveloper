@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+venv/
+.venv/
+.venv-claude/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Stray directories from the container image
+node_modules/
+.next/
+claude-docker-general
+
+# Tool artifacts
+.playwright-mcp/
