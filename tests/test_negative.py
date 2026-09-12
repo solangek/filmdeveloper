@@ -200,3 +200,77 @@ def test_downscale_is_a_box_filter():
     small = neg.downscale(arr, longest=32)
     assert small.shape == (32, 32, 3)
     assert np.isclose(small[0, 0, 0], arr[0:2, 0:2, 0].mean())
+
+
+# ------------------------------------------------------------------ uncropped scans
+
+
+def surround(kind, frac=0.15, h=240, w=240):
+    """A negative embedded in a surround, as an uncropped scan would arrive.
+
+    Returns (scan, slice) where the slice selects the picture area, so a cast can
+    be measured on the photograph rather than on the border itself -- the border
+    renders bright in the positive and would otherwise dominate the average.
+    """
+    ramp = np.repeat(np.linspace(0.02, 0.98, w, dtype=np.float32)[None, :], h, 0)
+    frame = to_negative(np.stack([ramp] * 3, -1))
+    fill = {
+        "white": [0.95, 0.95, 0.95],  # scanner lid, lightbox spill
+        "black": [0.01, 0.01, 0.01],  # open lid, dark film holder
+        "orange": list(ORANGE_BASE),  # the film's own rebate
+    }[kind]
+    m = int(h * frac)
+    scan = np.full((h + 2 * m, w + 2 * m, 3), fill, np.float32)
+    scan[m : m + h, m : m + w] = frame
+    return scan, (slice(m, m + h), slice(m, m + w))
+
+
+def cast_of(scan, where):
+    n = neg.from_linear(scan, proxy_size=10_000)
+    picture = neg.develop(n, neg.Adjustments())[where].astype(np.float32)
+    return picture[..., 0].mean() - picture[..., 2].mean()
+
+
+@pytest.mark.parametrize("kind", ["white", "orange"])
+@pytest.mark.parametrize("frac", [0.08, 0.15, 0.25])
+def test_bright_surround_does_not_tint_the_picture(kind, frac):
+    """A bright surround drags each channel's black point down by a different
+    amount, and that per-channel spread is a colour cast. An uncropped scan
+    used to produce a -21 blue shift here -- the complement of the orange mask
+    going unremoved. The film's own orange rebate is harmless, and in fact
+    gives the base estimate the exact reference it is looking for."""
+    scan, where = surround(kind, frac)
+    assert abs(cast_of(scan, where)) < 4.0
+
+
+@pytest.mark.parametrize("frac", [0.08, 0.15, 0.25])
+def test_dark_surround_leaves_only_a_mild_cast(frac):
+    """A dark surround pushes each white point up by a different amount. It
+    cannot be masked out -- black card is no denser than genuinely dense film,
+    so no threshold separates them -- and the only guard that would fix it
+    (confining statistics to the frame centre) risks clipping real highlights.
+    So a residual is accepted here, documented, and left to the slider."""
+    scan, where = surround("black", frac)
+    assert abs(cast_of(scan, where)) < 10.0
+
+
+def test_film_mask_skips_work_when_everything_is_film():
+    """A cropped scan has nothing to exclude; the mask should short-circuit to None
+    rather than copy the array."""
+    linear = to_negative(colorful_target())
+    assert neg.film_mask(linear, neg.film_base(linear)) is None
+
+
+def test_film_mask_finds_a_bright_surround():
+    scan, _ = surround("white", 0.15)
+    mask = neg.film_mask(scan, neg.film_base(scan))
+    assert mask is not None
+    assert 0.4 < mask.mean() < 0.95, "should exclude the border but keep the picture"
+
+
+def test_implausible_mask_is_ignored():
+    """If almost nothing survives the brightness test, trust the whole frame
+    rather than compute statistics from a sliver."""
+    nearly_all_bright = np.full((64, 64, 3), 0.9, np.float32)
+    nearly_all_bright[:2, :2] = 0.01
+    assert neg.film_mask(nearly_all_bright, np.array([0.1, 0.1, 0.1], np.float32)) is None

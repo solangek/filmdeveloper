@@ -37,6 +37,12 @@ BASE_PERCENTILE = 99.5
 BLACK_PERCENTILE = 0.5
 WHITE_PERCENTILE = 99.5
 
+# Film can only attenuate light from its own clear base, so anything brighter
+# than base in every channel is not film -- it is the scanner lid, lightbox
+# spill, or an unmasked holder. The tolerance leaves room for sensor noise.
+NON_FILM_TOLERANCE = 1.05
+MIN_FILM_FRACTION = 0.05  # below this the mask is not believable; use everything
+
 LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
 
@@ -106,18 +112,42 @@ def decode(data: bytes, filename: str) -> np.ndarray:
 # ----------------------------------------------------------------------- inversion
 
 
-def film_base(linear: np.ndarray, margin: float = 0.1) -> np.ndarray:
+def film_base(linear: np.ndarray, margin: float = 0.25) -> np.ndarray:
     """Estimate the unexposed film base (the orange mask), per channel.
 
     The *brightest* areas of a negative are its *least exposed* film, i.e. the
-    scene's deep shadows, which sit closest to bare base. Sampling the central
-    80% avoids measuring the scanner lid or an uncropped border instead.
+    scene's deep shadows, which sit closest to bare base.
+
+    Sampling the central half rather than the whole frame keeps an uncropped
+    surround out of the estimate. A surround only has to occupy 0.5% of the
+    sampled pixels to capture a 99.5th percentile, so a generous margin matters
+    more than it looks; the central half survives a border a quarter of the
+    frame wide. Sampling less of the image costs nothing, because a base that
+    is uniformly too low shifts every channel by a constant that `normalize`
+    subtracts straight back out.
     """
     h, w = linear.shape[:2]
     my, mx = int(h * margin), int(w * margin)
     center = linear[my : h - my, mx : w - mx] if my and mx else linear
     base = np.percentile(center.reshape(-1, 3), BASE_PERCENTILE, axis=0)
     return np.maximum(base, 1e-4).astype(np.float32)
+
+
+def film_mask(linear: np.ndarray, base: np.ndarray) -> np.ndarray | None:
+    """Pixels that are plausibly film. None when everything qualifies.
+
+    A bright neutral surround is the one thing that reliably wrecks the
+    correction, and not only through the base estimate: divided by an orange
+    base it lands at a *different density in each channel*, dragging each
+    channel's black point down by a different amount. That per-channel spread
+    is precisely the cast. Excluding it from every statistic is the fix.
+    """
+    keep = ~np.all(linear > base * NON_FILM_TOLERANCE, axis=2)
+    if keep.all():
+        return None  # nothing to exclude; skip the copies entirely
+    if keep.mean() < MIN_FILM_FRACTION:
+        return None  # implausible - trust the whole frame rather than a sliver
+    return keep
 
 
 def to_density(linear: np.ndarray, base: np.ndarray) -> np.ndarray:
@@ -136,7 +166,9 @@ def to_density(linear: np.ndarray, base: np.ndarray) -> np.ndarray:
     return (-np.log10(np.maximum(linear / base, 1e-5))).astype(np.float32)
 
 
-def is_monochrome(density: np.ndarray, threshold: float = 0.05) -> bool:
+def is_monochrome(
+    density: np.ndarray, mask: np.ndarray | None = None, threshold: float = 0.05
+) -> bool:
     """Detect B&W film.
 
     Must run on density (*after* the base division), never on the incoming scan:
@@ -144,10 +176,11 @@ def is_monochrome(density: np.ndarray, threshold: float = 0.05) -> bool:
     on orange C-41 base, so a detector looking at the raw scan calls them colour
     and gets them exactly wrong.
     """
-    span = float(np.ptp(density))
+    sample = _sample(density, mask)
+    span = float(np.ptp(sample))
     if span <= 0.0:
         return True
-    chroma = density.max(axis=2) - density.min(axis=2)
+    chroma = sample.max(axis=1) - sample.min(axis=1)
     return float(np.percentile(chroma, 95)) < threshold * span
 
 
@@ -259,25 +292,39 @@ class Negative:
     base: np.ndarray
 
 
-def _levels(density: np.ndarray) -> tuple[tuple, tuple]:
-    flat = density.mean(axis=2)
+def _sample(density: np.ndarray, mask: np.ndarray | None) -> np.ndarray:
+    """Pixels used for every statistic, as an (N, 3) array.
+
+    Deliberately the *whole* frame minus non-film pixels, not a central crop.
+    Confining statistics to the centre would also neutralise a dark surround,
+    but it would silently clip any photograph whose brightest highlight or
+    deepest shadow sits near an edge -- irrecoverable data loss, to fix a cast
+    the neutral-balance slider already handles. A guard that can destroy real
+    picture information is worse than the cast it prevents.
+    """
+    return density[mask] if mask is not None else density.reshape(-1, 3)
+
+
+def _levels(density: np.ndarray, mask: np.ndarray | None = None) -> tuple[tuple, tuple]:
+    sample = _sample(density, mask)
     color = (
-        np.percentile(density, BLACK_PERCENTILE, axis=(0, 1)),
-        np.percentile(density, WHITE_PERCENTILE, axis=(0, 1)),
+        np.percentile(sample, BLACK_PERCENTILE, axis=0),
+        np.percentile(sample, WHITE_PERCENTILE, axis=0),
     )
-    mono = tuple(np.percentile(flat, (BLACK_PERCENTILE, WHITE_PERCENTILE)))
+    mono = tuple(np.percentile(sample.mean(axis=1), (BLACK_PERCENTILE, WHITE_PERCENTILE)))
     return color, mono
 
 
 def from_linear(linear: np.ndarray, proxy_size: int = 1600) -> Negative:
     """Analyse an already-decoded linear RGB array."""
     base = film_base(linear)
+    mask = film_mask(linear, base)
     density = to_density(linear, base)
-    color_levels, mono_levels = _levels(density)
+    color_levels, mono_levels = _levels(density, mask)
     return Negative(
         proxy=downscale(density, proxy_size),
         scan_preview=(linear_to_srgb(downscale(linear, 800)) * 255.0).astype(np.uint8),
-        mono=is_monochrome(density),
+        mono=is_monochrome(density, mask),
         color_levels=color_levels,
         mono_levels=mono_levels,
         base=base,
@@ -308,4 +355,6 @@ def develop_full(
     levels = neg.mono_levels if mono else neg.color_levels
     linear = decode(data, filename)
     density = to_density(linear, film_base(linear))
+    # `levels` come from `neg`, which already excluded non-film pixels, so the
+    # export inherits exactly the correction the preview showed.
     return render(normalize(density, mono, levels, adj.balance_strength), adj)

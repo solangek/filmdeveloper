@@ -76,11 +76,33 @@ scene's own colour. It is also the main thing the vision model decides.
 | Stage | What happens |
 |---|---|
 | 1. Decode | To linear RGB. RAW is decoded with no auto-brightness and no white balance — the film base *is* the white balance, and letting libraw guess first would corrupt the measurement. |
-| 2. Film base | The brightest scan areas are the *least exposed* film, i.e. the scene's deep shadows. A 99.5th percentile per channel estimates the mask — not `max`, which finds dust and hot pixels. |
+| 2. Film base | The brightest scan areas are the *least exposed* film, i.e. the scene's deep shadows. A 99.5th percentile per channel estimates the mask — not `max`, which finds dust and hot pixels. Sampled from the central half, and anything brighter than the base is excluded from every statistic (see below). |
 | 3. Invert | `-log10(linear / base)`. The result *is* the positive, in log space, and the mask is already gone because the division cancelled it. |
 | 4. Normalize | Per-channel percentile normalisation, which is simultaneously auto-white-balance and auto-levels. B&W instead merges the three channels, which is a genuine ~√3 noise reduction. |
 | 5. Tone curve | A gentle filmic S-curve; log-encoded data displayed raw looks flat and milky. |
 | 6. Output | Clip to `uint8`. Deliberately **no** sRGB encode — stages 4–5 already produce display-referred values, and a gamma on top would double-brighten. |
+
+### Why a bright surround has to be excluded
+
+Film can only attenuate light from its own clear base, so anything brighter than base in
+every channel is not film — it is the scanner lid, lightbox spill, or an unmasked holder.
+Left in, it does two kinds of damage. It can capture the base estimate outright (a
+surround only needs 0.5% of the sampled pixels to own a 99.5th percentile). Worse, even
+when the base is estimated correctly, a *neutral* surround divided by an *orange* base
+lands at a different density in each channel, dragging each channel's black point down by
+a different amount:
+
+| | black point per channel | spread |
+|---|---|---|
+| cropped to the frame | −0.164, −0.173, −0.183 | 0.019 |
+| uncropped, bright surround | −0.337, −0.606, −0.943 | **0.606** |
+
+That 32× spread *is* the cast — measured at −21, and blue, because blue is the complement
+of the orange that went unremoved. `film_mask` excludes those pixels from the base, the
+levels, and the colour/mono decision.
+
+The film's own **orange rebate is the opposite of a problem**: it is clear film base, the
+exact reference stage 2 is trying to estimate. Include it if your scan has it.
 
 ### Why B&W is detected after the inversion, not before
 
@@ -137,8 +159,12 @@ gets wrong.
   fog, a grey wall, heavy overcast — can read as mono and lose its remaining colour.
   Use the per-image override; if it misfires often, `is_monochrome`'s `threshold` in
   `negative.py` is the one constant to tune.
-- **Uncropped scans.** A scan that includes the scanner lid or bright border outside the
-  film can have its base measured from that instead of the film. The base is sampled
-  from the central 80% to avoid this, which covers most cases but not all.
+- **Uncropped scans with a *dark* surround.** A black film holder or an open scanner lid
+  is denser than film only in places, so no brightness threshold separates it from
+  genuinely dense film. It pushes each channel's white point up by a different amount,
+  leaving a mild warm cast (measured at roughly 6/255). The neutral-balance and
+  temperature sliders handle it. The guard that would fix it outright — confining
+  statistics to the frame centre — was rejected because it silently clips photographs
+  whose brightest highlight sits near an edge, which is worse than the cast.
 - **Not handled:** dust and scratch removal, splitting a multi-frame strip scan into
   individual frames, B&W toning presets beyond what the temperature/tint sliders give.
