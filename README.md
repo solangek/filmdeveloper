@@ -1,4 +1,4 @@
-# Negative Filter
+# Film developer
 
 Streamlit app that turns scans of photographic film negatives into finished positives.
 Handles colour (C-41) and black and white, in batches.
@@ -38,17 +38,28 @@ For a version with no Terminal window at all:
 ```
 
 The project path is baked in at build time, so the `.app` works from `/Applications` or
-the Dock — re-run the builder if you move the project. It picks up `assets/icon.icns`,
-a film frame split down the middle: orange negative on the left, developed on the right.
-The artwork is drawn from the pipeline's own colour model — that orange is a real C-41
-base put through the forward film equation, not a guess at one. Rebuild it with
-`uv run python tools/make-icon.py` (writes the `.icns` directly, so no `iconutil` and no
-Mac required). It shows a small dialog with a
-Stop button, which is the only quit affordance a shell-script `.app` has; without it the
-server would keep running invisibly.
+the Dock — re-run the builder if you move the project. While it runs it shows a small
+dialog with a Stop button, which is the only quit affordance a shell-script `.app` has;
+without it the server would keep running invisibly.
 
 Neither launcher bundles Python, uv, or Ollama — they start the app you already have. For
 a genuinely standalone binary you would need PyInstaller, which is a much larger job.
+
+### The icon
+
+`assets/icon.icns` is a film frame split down the middle: orange negative on the left,
+developed positive on the right, with the sun straddling the split so the same feature
+reads dark on one side and bright on the other. The artwork comes from the pipeline's own
+colour model — the left half is a scene put through the forward film equation with a real
+C-41 base, so that orange is the mask the app actually removes, not a guess at one.
+
+```bash
+uv run python tools/make-icon.py     # rewrites assets/icon.icns
+```
+
+It writes the `.icns` container directly rather than calling `iconutil`, so it rebuilds
+anywhere, not just on a Mac. A missing icon is not fatal: the bundle builds without one.
+macOS caches icons aggressively — if a rebuild does not show up, `touch FilmDeveloper.app`.
 
 That is enough to use the app. For the optional vision refinement, also install
 [Ollama](https://ollama.com) and pull the model:
@@ -161,11 +172,26 @@ re-pull helps. `vision.py` detects that error and names the alternatives.
 ## Layout
 
 ```
-app.py        Streamlit UI: upload, sliders, before/after, ZIP export
-negative.py   The pipeline. Pure numpy + decoding — no UI, no network
-vision.py     One Ollama call and its schemas. Fails soft
-tests/        Round-trip tests; no sample scans required
+app.py                    Streamlit UI: upload, sliders, before/after, ZIP export
+negative.py               The pipeline. Pure numpy + decoding — no UI, no network
+vision.py                 One Ollama call and its schemas. Fails soft
+tests/                    Round-trip tests; no sample scans required
+.streamlit/config.toml    Theme
+FilmDeveloper.command     Double-click launcher
+tools/make-mac-app.sh     Builds FilmDeveloper.app
+tools/make-icon.py        Builds assets/icon.icns
+assets/                   Generated icon
 ```
+
+Each image card is an `st.fragment`, so moving a slider re-renders only that card rather
+than every image in the batch. A built export records a signature of every card's
+settings and withdraws the download once anything changes, so you cannot save an archive
+that no longer matches what you are looking at.
+
+The theme is a neutral dark grey, and that is functional rather than decorative: a bright
+or colour-tinted interface biases how you perceive a photograph's colour, which is the
+judgement this app exists to support. Every grey is untinted (R = G = B) and the accent
+sits well off the orange/cyan axis so it does not compete with the cast being judged.
 
 ## Tests
 
@@ -175,9 +201,12 @@ uv run pytest
 
 No fixtures on disk: the tests build a known positive, apply the *forward* film model to
 turn it into a negative, then assert the pipeline recovers the original. If the base
-estimation or the mask division breaks, they fail loudly. The chromogenic case (mono
-image on an orange base) is tested explicitly, since that is the one a naive detector
-gets wrong.
+estimation or the mask division breaks, they fail loudly.
+
+Two cases are pinned deliberately, because both are ones a reasonable implementation gets
+wrong: the chromogenic negative (a mono image on an orange base, which a detector reading
+the raw scan calls colour film), and the uncropped scan with a bright surround, which used
+to tint the picture blue.
 
 ## Known limits
 
