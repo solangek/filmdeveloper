@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-clickable launcher for the negative filter.
+# Double-clickable launcher for the film developer.
 #
 # Finder does not run your shell profile, so a launcher starts with a minimal
 # PATH (/usr/bin:/bin:/usr/sbin:/sbin). uv is almost never on it, even when
@@ -59,7 +59,7 @@ while port_in_use "$PORT"; do
 done
 
 echo ""
-echo "  Negative filter"
+echo "  Film developer"
 echo "  http://localhost:$PORT"
 echo ""
 echo "  Starting (first run may take a moment while dependencies install)..."

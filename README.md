@@ -26,7 +26,7 @@ uv run streamlit run app.py
 
 ### Double-clicking it
 
-`NegativeFilter.command` launches the app from Finder — no Terminal commands. It finds
+`FilmDeveloper.command` launches the app from Finder — no Terminal commands. It finds
 `uv` by path (Finder does not run your shell profile, so `uv` is almost never on a
 launcher's `PATH`), picks the first free port from 8501, waits for the server to answer,
 then opens your browser. Close the window or press Ctrl-C to stop.
@@ -34,7 +34,7 @@ then opens your browser. Close the window or press Ctrl-C to stop.
 For a version with no Terminal window at all:
 
 ```bash
-./tools/make-mac-app.sh          # builds NegativeFilter.app
+./tools/make-mac-app.sh          # builds FilmDeveloper.app
 ```
 
 The project path is baked in at build time, so the `.app` works from `/Applications` or
