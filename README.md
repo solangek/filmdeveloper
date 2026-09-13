@@ -38,7 +38,12 @@ For a version with no Terminal window at all:
 ```
 
 The project path is baked in at build time, so the `.app` works from `/Applications` or
-the Dock — re-run the builder if you move the project. It shows a small dialog with a
+the Dock — re-run the builder if you move the project. It picks up `assets/icon.icns`,
+a film frame split down the middle: orange negative on the left, developed on the right.
+The artwork is drawn from the pipeline's own colour model — that orange is a real C-41
+base put through the forward film equation, not a guess at one. Rebuild it with
+`uv run python tools/make-icon.py` (writes the `.icns` directly, so no `iconutil` and no
+Mac required). It shows a small dialog with a
 Stop button, which is the only quit affordance a shell-script `.app` has; without it the
 server would keep running invisibly.
 

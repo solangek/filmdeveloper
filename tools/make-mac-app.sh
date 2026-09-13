@@ -12,9 +12,18 @@ APP="${1:-$PROJECT/FilmDeveloper.app}"
 [ -f "$PROJECT/FilmDeveloper.command" ] || { echo "FilmDeveloper.command not found"; exit 1; }
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+# The icon is optional: a missing one costs you the artwork, not the launcher.
+ICON_LINE=""
+if [ -f "$PROJECT/assets/icon.icns" ]; then
+    cp "$PROJECT/assets/icon.icns" "$APP/Contents/Resources/icon.icns"
+    ICON_LINE="    <key>CFBundleIconFile</key><string>icon</string>"
+else
+    echo "note: assets/icon.icns missing -- run tools/make-icon.py to build it"
+fi
+
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -26,6 +35,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>FilmDeveloper</string>
+$ICON_LINE
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
