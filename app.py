@@ -15,7 +15,7 @@ import negative as neg
 import vision
 
 st.set_page_config(
-    page_title="Negative filter",
+    page_title="Film developer",
     page_icon=":material/camera_roll:",
     layout="wide",
 )
@@ -233,7 +233,7 @@ def render_card(name: str, data: bytes, prefix: str) -> None:
 
 # ----------------------------------------------------------------------- the page
 
-st.title("Negative filter", icon=":material/camera_roll:")
+st.title("Film developer", icon=":material/camera_roll:")
 st.caption(
     "Scans of colour or black and white film negatives, developed into positives. "
     "The orange C-41 mask is removed by dividing by the film base, not by shifting hue."
