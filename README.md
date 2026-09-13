@@ -24,6 +24,27 @@ uv sync
 uv run streamlit run app.py
 ```
 
+### Double-clicking it
+
+`NegativeFilter.command` launches the app from Finder — no Terminal commands. It finds
+`uv` by path (Finder does not run your shell profile, so `uv` is almost never on a
+launcher's `PATH`), picks the first free port from 8501, waits for the server to answer,
+then opens your browser. Close the window or press Ctrl-C to stop.
+
+For a version with no Terminal window at all:
+
+```bash
+./tools/make-mac-app.sh          # builds NegativeFilter.app
+```
+
+The project path is baked in at build time, so the `.app` works from `/Applications` or
+the Dock — re-run the builder if you move the project. It shows a small dialog with a
+Stop button, which is the only quit affordance a shell-script `.app` has; without it the
+server would keep running invisibly.
+
+Neither launcher bundles Python, uv, or Ollama — they start the app you already have. For
+a genuinely standalone binary you would need PyInstaller, which is a much larger job.
+
 That is enough to use the app. For the optional vision refinement, also install
 [Ollama](https://ollama.com) and pull the model:
 
